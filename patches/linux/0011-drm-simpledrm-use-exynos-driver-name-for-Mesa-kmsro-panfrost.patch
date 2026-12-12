@@ -1,0 +1,33 @@
+From 8fe36a47d20fb576fac501d4b0ce3971f4ddc6b7 Mon Sep 17 00:00:00 2001
+From: s8-debian <s8-debian@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 19:26:13 +0100
+Subject: [PATCH] drm/simpledrm: expose as exynos DRM name for Mesa kmsro +
+ Panfrost acceleration
+
+Mesa 22.3 (Debian 12) kmsro dispatches exynos_dri.so to
+kmsro_drm_screen_create(), which automatically opens /dev/dri/renderD128
+(panfrost) and pairs Mali-G71 MP20 hardware rendering with simpledrm
+SHMEM PRIME dumb-buffer scanout. Reporting DRIVER_NAME as exynos
+(when CONFIG_DRM_EXYNOS is not built) enables native Mali-G71 Panfrost
+hardware acceleration for Xorg glamor, KWin OpenGL, and Wayland out of
+the box with stock Debian 12 Mesa.
+---
+ drivers/gpu/drm/sysfb/simpledrm.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/sysfb/simpledrm.c b/drivers/gpu/drm/sysfb/simpledrm.c
+index deaeb7d..8f7a6a0 100644
+--- a/drivers/gpu/drm/sysfb/simpledrm.c
++++ b/drivers/gpu/drm/sysfb/simpledrm.c
+@@ -34,7 +34,7 @@
+ 
+ #include "drm_sysfb_helper.h"
+ 
+-#define DRIVER_NAME	"simpledrm"
++#define DRIVER_NAME	"exynos"
+ #define DRIVER_DESC	"DRM driver for simple-framebuffer platform devices"
+ #define DRIVER_MAJOR	1
+ #define DRIVER_MINOR	0
+-- 
+2.56.1.windows.1
+

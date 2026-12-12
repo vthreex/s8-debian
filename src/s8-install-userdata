@@ -117,7 +117,7 @@ apt-get update
 # Ensure full base packages + systemd + networking + Mesa Mali-G71 Panfrost + KDE Plasma (X11)
 apt-get install -y --no-install-recommends \
     systemd-sysv udev dbus sudo locales nano ca-certificates curl wget openssh-server \
-    iproute2 iw wpasupplicant network-manager mount util-linux \
+    iproute2 iw wpasupplicant network-manager mount util-linux acpi upower \
     libgl1-mesa-dri libegl-mesa0 libgles2-mesa mesa-utils kmscube \
     kde-plasma-desktop plasma-workspace-wayland sddm \
     onboard at-spi2-core libglib2.0-bin konsole dolphin plasma-nm \
@@ -136,14 +136,18 @@ chmod 440 /etc/sudoers.d/s8
 mkdir -p /etc/ssh/sshd_config.d
 printf "PermitRootLogin yes\n" > /etc/ssh/sshd_config.d/s8.conf
 
-# Configure fast X11 modesetting (ShadowFB, no software glamor overhead on simpledrm)
+# Configure hardware-accelerated X11 modesetting + glamor (Mali-G71 Panfrost via Mesa kmsro)
 mkdir -p /etc/X11/xorg.conf.d
 cat > /etc/X11/xorg.conf.d/20-s8-display.conf <<EOF
 Section "Device"
     Identifier "S8Display"
     Driver "modesetting"
-    Option "AccelMethod" "none"
-    Option "ShadowFB" "true"
+    Option "kmsdev" "/dev/dri/card0"
+    Option "AccelMethod" "glamor"
+EndSection
+
+Section "ServerFlags"
+    Option "AutoAddGPU" "false"
 EndSection
 EOF
 
@@ -188,11 +192,14 @@ Exec=/usr/local/bin/s8-kde-top-panel
 OnlyShowIn=KDE;
 EOF
 
-# Disable KWin software compositing for snappy X11 UI
+# Enable hardware-accelerated KWin OpenGL ES compositing on Mali-G71 Panfrost
 cat > /home/s8/.config/kwinrc <<EOF
 [Compositing]
-Enabled=false
-OpenGLIsUnsafe=true
+Backend=OpenGL
+Enabled=true
+GLCore=false
+GLPlatformInterface=egl
+OpenGLIsUnsafe=false
 EOF
 chown -R s8:s8 /home/s8/.config
 
