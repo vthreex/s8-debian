@@ -117,10 +117,11 @@ apt-get update
 # Ensure full base packages + systemd + networking + Mesa Mali-G71 Panfrost + KDE Plasma (X11)
 apt-get install -y --no-install-recommends \
     systemd-sysv udev dbus sudo locales nano ca-certificates curl wget openssh-server \
-    iproute2 iw wpasupplicant network-manager mount util-linux acpi upower \
+    iproute2 iw wpasupplicant network-manager mount util-linux acpi upower systemd-timesyncd \
     libgl1-mesa-dri libegl-mesa0 libgles2-mesa mesa-utils kmscube \
-    kde-plasma-desktop plasma-workspace-wayland sddm \
-    onboard at-spi2-core libglib2.0-bin konsole dolphin plasma-nm \
+    kde-plasma-desktop kwin-x11 breeze plasma-workspace-wayland sddm \
+    onboard at-spi2-core gir1.2-atspi-2.0 dconf-gsettings-backend libglib2.0-bin \
+    konsole dolphin plasma-nm x11-utils x11-xserver-utils \
     qml-module-org-kde-kirigami2 qml-module-qtquick-controls2 qml-module-qtquick-layouts \
     fonts-dejavu-core
 
@@ -159,36 +160,49 @@ User=s8
 Session=plasma
 EOF
 
-# Configure HiDPI scaling + accessibility for Onboard OSK (avoid qtvirtualkeyboard X11 crash)
+# Configure HiDPI scaling + accessibility for Onboard OSK + Panfrost noafbc
 cat > /etc/environment <<EOF
 QT_SCALE_FACTOR=2
 QT_AUTO_SCREEN_SCALE_FACTOR=0
 QT_ACCESSIBILITY=1
+ACCESSIBILITY_ENABLED=1
+XCURSOR_SIZE=72
+PAN_MESA_DEBUG=noafbc
 KWIN_DRM_NO_AMS=1
 KWIN_DRM_NO_DIRECT_SCANOUT=1
 EOF
 
-# Move default KDE Plasma panel to LEFT edge, centered (clear of curved corners & cracked bottom OLED)
-mkdir -p /home/s8/.config/autostart
-cat > /usr/local/bin/s8-kde-top-panel <<'\''SCRIPT'\''
-#!/bin/bash
-[ -f "$HOME/.config/.s8-side" ] && exit 0
-JS="panels().forEach(function(p){ p.location = '\''left'\''; p.alignment = '\''center'\''; p.length = 1200; p.height = 80; });"
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-    if qdbus org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$JS" >/dev/null 2>&1; then
-        touch "$HOME/.config/.s8-side"
-        exit 0
-    fi
-    sleep 2
-done
-SCRIPT
-chmod 755 /usr/local/bin/s8-kde-top-panel
+# Keep G3D power domain active under X11/Panfrost to avoid AXI runtime-PM lockups
+mkdir -p /etc/udev/rules.d
+cat > /etc/udev/rules.d/99-s8-gpu-no-autosuspend.rules <<EOF
+ACTION=="add", SUBSYSTEM=="platform", KERNEL=="13900000.gpu", ATTR{power/control}="on"
+EOF
 
-cat > /home/s8/.config/autostart/s8-kde-top-panel.desktop <<EOF
+# Touch-friendly cursor + big Breeze titlebar buttons
+mkdir -p /home/s8/.config/autostart
+cat > /home/s8/.Xresources <<EOF
+Xcursor.size: 72
+Xcursor.theme: breeze_cursors
+EOF
+cat > /home/s8/.config/kcminputrc <<EOF
+[Mouse]
+cursorSize=72
+cursorTheme=breeze_cursors
+EOF
+cat > /home/s8/.config/breezerc <<EOF
+[Common]
+OutlineCloseButton=true
+
+[Windeco]
+ButtonSize=ButtonVeryLarge
+DrawBackgroundGradient=false
+EOF
+
+cat > /home/s8/.config/autostart/onboard-s8.desktop <<EOF
 [Desktop Entry]
 Type=Application
-Name=S8 Side Panel Fix
-Exec=/usr/local/bin/s8-kde-top-panel
+Name=Onboard
+Exec=onboard
 OnlyShowIn=KDE;
 EOF
 
@@ -200,8 +214,17 @@ Enabled=true
 GLCore=false
 GLPlatformInterface=egl
 OpenGLIsUnsafe=false
+
+[org.kde.kdecoration2]
+library=org.kde.breeze
+theme=Breeze
+BorderSize=Large
+BorderSizeAuto=false
+ButtonsOnLeft=M
+ButtonsOnRight=IAX
+ShowToolTips=false
 EOF
-chown -R s8:s8 /home/s8/.config
+chown -R s8:s8 /home/s8/.config /home/s8/.Xresources
 
 # Auto-import saved pcinc Wi-Fi into NetworkManager so KDE Plasma connects automatically!
 if [ -s /etc/pcinc/saved.tsv ]; then

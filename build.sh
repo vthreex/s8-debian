@@ -155,8 +155,10 @@ stage_rootfs() {
     sed 's/\r$//' "$TOP/src/pcinc-udhcpc.sh"        > "$ROOTFS/usr/local/share/pcinc-udhcpc.sh"
     sed 's/\r$//' "$TOP/src/neofetch"               > "$ROOTFS/usr/bin/neofetch"
     sed 's/\r$//' "$TOP/src/s8-install-userdata"    > "$ROOTFS/usr/local/sbin/s8-install-userdata"
+    sed 's/\r$//' "$TOP/src/s8-forbrokendisplayphones" > "$ROOTFS/usr/local/bin/s8-forbrokendisplayphones"
     chmod 755 "$ROOTFS/usr/local/bin/peniscommunicationsinc" "$ROOTFS/usr/local/share/pcinc-udhcpc.sh" \
-              "$ROOTFS/usr/bin/neofetch" "$ROOTFS/usr/local/sbin/s8-install-userdata"
+              "$ROOTFS/usr/bin/neofetch" "$ROOTFS/usr/local/sbin/s8-install-userdata" \
+              "$ROOTFS/usr/local/bin/s8-forbrokendisplayphones"
 
     log "Installing BCM4361 Wi-Fi firmware"
     local fw=$ROOTFS/usr/lib/firmware/brcm src=$TOP/src/wifi_fw

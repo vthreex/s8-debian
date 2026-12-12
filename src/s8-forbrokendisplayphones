@@ -1,0 +1,117 @@
+#!/bin/bash
+# s8-forbrokendisplayphones: Optional KDE/X11 layout helper for Galaxy S8
+# units with a broken/green-striped bottom OLED section (y >= 2240).
+# NOT enabled by default; run explicitly on broken-display units only.
+#
+# Reserves the broken bottom region via _NET_WM_STRUT_PARTIAL and pins the
+# KDE bottom taskbar cleanly above the crack (y=2108..2200), keeping
+# _NET_WORKAREA at 1440x2108 and touchscreen mapping 1:1 pixel-accurate.
+#
+# Usage:
+#   s8-forbrokendisplayphones [HEIGHT]   # enable (default HEIGHT=2200)
+#   s8-forbrokendisplayphones --off      # restore full 1440x2960 desktop
+set -euo pipefail
+
+USER_HOME="${HOME:-/home/s8}"
+AUTOSTART="$USER_HOME/.config/autostart/s8-forbrokendisplayphones.desktop"
+RULES="$USER_HOME/.config/kwinrulesrc"
+STRUT_HELPER="$USER_HOME/.local/bin/s8-broken-strut.py"
+export DISPLAY="${DISPLAY:-:0}"
+
+if [ "${1:-}" = "--off" ]; then
+    pkill -f s8-broken-strut.py 2>/dev/null || true
+    rm -f "$AUTOSTART" "$RULES"
+    qdbus org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
+    echo "Disabled broken-display crop; restored full 1440x2960 desktop."
+    exit 0
+fi
+
+H="${1:-2200}"
+if ! [ "$H" -ge 800 ] 2>/dev/null || ! [ "$H" -le 2960 ] 2>/dev/null; then
+    echo "Usage: $0 [HEIGHT (800..2960, default 2200) | --off]" >&2
+    exit 1
+fi
+
+PANEL_H=92
+USABLE_H=$(( H - PANEL_H ))
+mkdir -p "$(dirname "$STRUT_HELPER")" "$(dirname "$AUTOSTART")" "$USER_HOME/.config"
+
+cat > "$STRUT_HELPER" <<'PYEOF'
+#!/usr/bin/env python3
+import gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gtk, Gdk
+import sys, subprocess
+
+usable_h = int(sys.argv[1]) if len(sys.argv) > 1 else 2108
+strut_h = 2960 - usable_h
+
+win = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+win.set_title("S8BrokenZone")
+win.set_decorated(False)
+win.set_type_hint(Gdk.WindowTypeHint.DOCK)
+win.set_keep_below(True)
+win.set_accept_focus(False)
+win.set_default_size(1440, strut_h)
+win.move(0, usable_h)
+win.override_background_color(Gtk.StateFlags.NORMAL, Gdk.RGBA(0, 0, 0, 1))
+
+def on_realize(w):
+    xid = w.get_window().get_xid()
+    vals = f"0, 0, 0, {strut_h}, 0, 0, 0, 0, 0, 0, 0, 1439"
+    subprocess.run(["xprop", "-id", str(xid), "-f", "_NET_WM_STRUT_PARTIAL", "32c", "-set", "_NET_WM_STRUT_PARTIAL", vals])
+    subprocess.run(["xprop", "-id", str(xid), "-f", "_NET_WM_STRUT", "32c", "-set", "_NET_WM_STRUT", f"0, 0, 0, {strut_h}"])
+
+win.connect("realize", on_realize)
+win.show_all()
+Gtk.main()
+PYEOF
+chmod 755 "$STRUT_HELPER"
+
+cat > "$RULES" <<EOF
+[1]
+Description=FitS8BrokenDisplay
+fullscreen=false
+fullscreenrule=2
+maximizehoriz=true
+maximizehorizrule=3
+noborder=false
+noborderrule=2
+position=0,40
+positionrule=3
+size=1440,$(( USABLE_H - 40 ))
+sizerule=3
+types=1
+wmclassmatch=0
+
+[2]
+Description=S8BottomTaskbarAboveCrack
+position=0,${USABLE_H}
+positionrule=2
+types=4
+wmclass=plasmashell
+wmclasscomplete=false
+wmclassmatch=1
+
+[General]
+count=2
+rules=1,2
+EOF
+
+cat > "$AUTOSTART" <<EOF
+[Desktop Entry]
+Type=Application
+Name=S8 Broken Display Guard
+Exec=$STRUT_HELPER $USABLE_H
+OnlyShowIn=KDE;
+EOF
+
+pkill -f s8-broken-strut.py 2>/dev/null || true
+nohup "$STRUT_HELPER" "$USABLE_H" >/dev/null 2>&1 </dev/null &
+qdbus org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
+qdbus org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript \
+    'panels().forEach(function(p){ p.location = "bottom"; p.alignment = "center"; p.height = 46; p.length = 720; });' \
+    >/dev/null 2>&1 || true
+
+echo "Active broken-display mode: desktop 1440x${USABLE_H}, taskbar at y=${USABLE_H}..${H} (touch stays 1:1)."
+echo "Run '$0 --off' anytime to restore full 1440x2960."
