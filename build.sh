@@ -6,6 +6,8 @@
 #   ./build.sh kernel     # just one stage (fetch kernel uniloader rootfs initramfs images clean distclean)
 #
 # Env overrides: BUILD_DIR, OUT_DIR, JOBS, CROSS_COMPILE, plus anything in versions.env.
+# Device secrets (never committed): S8_ROOT_PASSWORD (default "root"), S8_SSH_AUTHORIZED_KEYS (file),
+# S8_WIFI_SAVED (SSID<TAB>PSK file, default secrets/saved.tsv) for auto Wi-Fi + SSH at boot.
 set -euo pipefail
 
 TOP=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -167,8 +169,25 @@ stage_rootfs() {
     sed 's/\r$//' "$src/nvram.txt_r02j_b0"         > "$fw/brcmfmac4361b2-pcie.txt"
     sed 's/\r$//' "$src/nvram.txt_murata_r033_b0"  > "$fw/brcmfmac4361-murata.txt"
 
+    log "Configuring root login + dropbear SSH"
+    mkdir -p "$ROOTFS/etc/dropbear" "$ROOTFS/etc/pcinc" "$ROOTFS/root/.ssh"
+    chmod 700 "$ROOTFS/root/.ssh"
+    if [ "${S8_ROOT_PASSWORD:-root}" = root ]; then
+        printf '\033[1;33mWARNING:\033[0m root password is "root" and dropbear starts on Wi-Fi. Set S8_ROOT_PASSWORD (and/or S8_SSH_AUTHORIZED_KEYS) for anything but your home network.\n' >&2
+    fi
+    echo "root:${S8_ROOT_PASSWORD:-root}" | chroot "$ROOTFS" /usr/sbin/chpasswd
+    if [ -n "${S8_SSH_AUTHORIZED_KEYS:-}" ]; then
+        install -m 600 "$S8_SSH_AUTHORIZED_KEYS" "$ROOTFS/root/.ssh/authorized_keys"
+    fi
+    # Saved Wi-Fi for auto-connect (SSID<TAB>PSK). Never committed: secrets/ is gitignored.
+    local wifi=${S8_WIFI_SAVED:-$TOP/secrets/saved.tsv}
+    if [ -f "$wifi" ]; then
+        install -m 600 "$wifi" "$ROOTFS/etc/pcinc/saved.tsv"
+        log "Baked saved Wi-Fi from $wifi into the initramfs"
+    fi
+
     # busybox applets the scripts expect that Debian minbase doesn't ship
-    for tool in udhcpc pkill wget less vi nc top; do
+    for tool in udhcpc pkill killall wget less vi nc top; do
         if [ ! -e "$ROOTFS/usr/bin/$tool" ] && [ ! -e "$ROOTFS/usr/sbin/$tool" ]; then
             ln -sf /usr/bin/busybox "$ROOTFS/usr/bin/$tool"
         fi
@@ -252,7 +271,7 @@ main() {
     mkdir -p "$BUILD_DIR"
     case "$target" in
         clean|distclean) "stage_$target"; return ;;
-        -h|--help|help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; return ;;
+        -h|--help|help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; return ;;
     esac
     check_tools
     case "$target" in

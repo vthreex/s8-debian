@@ -3,3 +3,6 @@ build/
 
 # build outputs (Odin AP tarballs + build_info.txt)
 out/
+
+# local device secrets (saved Wi-Fi, keys) for build.sh
+secrets/

@@ -1,0 +1,2 @@
+57d7c14db0176e977c574a6086daca4b9fd9556146bc8260cccf6f26f69bf3d0  /root/build/recovery.img
+1d04dbb6e453366fabea77ecc0425e4b92365b45826aba94483acb27e0dc0ac8  /root/build/s8-debian-pass6g-ssh-recovery.tar

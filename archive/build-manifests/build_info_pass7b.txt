@@ -1,0 +1,2 @@
+dea8acc3ec665fc12ebd62f67c03ba4bc6a8cd90739c29bbf592dedd3f1cb152  /root/build/recovery.img
+756af64ed6b614fcfb3076278673806d0e21d81bcff4bd3bd29745af290f8b73  /root/build/s8-debian-pass7b-final-recovery.tar

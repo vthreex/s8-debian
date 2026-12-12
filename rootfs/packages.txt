@@ -27,3 +27,6 @@ debian-archive-keyring
 
 # UFS USERDATA installer (pass 6)
 e2fsprogs
+
+# SSH rescue (pass 6g)
+dropbear-bin
