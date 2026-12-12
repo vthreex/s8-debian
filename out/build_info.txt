@@ -1,0 +1,9 @@
+=== S8 (dreamlte / SM-G950F) Debian Pass 1 Build Info ===
+-rw-r--r-- 1 root root 9.7M Dec 11 21:09 /root/build/linux-7.3.8/arch/arm64/boot/Image
+-rw-r--r-- 1 root root 43K Dec 11 19:05 /root/build/linux-7.3.8/arch/arm64/boot/dts/exynos/exynos8895-dreamlte.dtb
+-rw-r--r-- 1 root root 7.9M Dec 11 21:52 /root/build/ramdisk.cpio.xz
+-rwxr-xr-x 1 root root 18M Dec 11 21:52 /root/build/src/uniLoader/uniLoader
+-rw-r--r-- 1 root root 18M Dec 11 21:52 /root/build/boot.img
+-rw-r--r-- 1 root root 18M Dec 11 21:52 /root/build/s8-debian-pass1.tar
+786c8a2fdf17dfe7cb258d13b5858675e72a962cccd16e1d79bd786865cb3857  /root/build/boot.img
+241a803c06e4814abf33f5f745581acd35516f0f7a5da84129dd5ba9197e6532  /root/build/s8-debian-pass1.tar

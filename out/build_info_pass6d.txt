@@ -1,0 +1,2 @@
+5bb8fe549f8071bb632da387c22fe7ba53a406fc28c8716a3774bdc9427d6de6  /root/build/boot.img
+616623388482633da79717bc226e940c274df1e80b136519b90ec63dfa4bcbf8  /root/build/s8-debian-pass6d-diag.tar

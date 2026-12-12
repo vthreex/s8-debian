@@ -1,0 +1,2 @@
+dc687dc482dbcce72ce1e5b1c5fd94036a436d8446275ea225a32cee2e74ae46  /root/build/boot.img
+1ee84be654a1dce2c57c0d0e15e9f0f39c625e2e6430b41363ff6f819967b8c0  /root/build/s8-debian-pass6c-ufs-v4.tar

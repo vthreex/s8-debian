@@ -1,0 +1,2 @@
+c786ba262764330267f9d2dcab3ce0ce7edcd00a1331c55a769ec45db8b3fbc4  /root/build/boot.img
+86f08c94422ec94801f5c5883218081c80a0032c2b3544133a703336727d0031  /root/build/s8-debian-pass1-bigfont.tar

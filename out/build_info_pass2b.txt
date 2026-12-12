@@ -1,0 +1,2 @@
+2c7516e14e23b3e6deeed26f312ac12438a9741082a128e2feb556aaf30530b0  /root/build/boot.img
+c6f6c24be046bdf501b1074d7aaaaac1f8b7ad41422be372d0bf99514765ddf6  /root/build/s8-debian-pass2b-touch.tar

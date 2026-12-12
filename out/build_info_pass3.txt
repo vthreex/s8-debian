@@ -1,0 +1,2 @@
+2b858aa5caf76939f446fd1e8cae37dab73555f1cadebd82522b738de7ebcc9d  /root/build/boot.img
+578941e6aef9d97fa927e28b86a7089e03b30a9d4fb2791a7369ef48c645f31d  /root/build/s8-debian-pass3-neofetch.tar

@@ -1,0 +1,2 @@
+d3e89e6fdfa51a6b032f23a812c3d45a734414520b58ec9ae0c86fc9cc68f89f  /root/build/boot.img
+a5cd5edeb26578f933b681dc052ccba6d11fe785801f25d4ddca4155dfe0233a  /root/build/s8-debian-pass2-osk.tar

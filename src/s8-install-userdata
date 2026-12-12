@@ -1,0 +1,236 @@
+#!/bin/bash
+# s8-install-userdata: Format Galaxy S8 USERDATA (~56GB UFS) to full-capacity ext4
+# and install persistent Debian 12 (arm64) + Mali-G71 Panfrost Mesa + KDE Plasma (Wayland)
+set -euo pipefail
+
+CYN=$'\033[1;36m'; GRN=$'\033[1;32m'; YLW=$'\033[1;33m'; RED=$'\033[1;31m'; B=$'\033[1m'; R=$'\033[0m'
+
+echo "${CYN}==============================================================${R}"
+echo "${B}  Galaxy S8 (dreamlte) Full-Capacity USERDATA + KDE Installer${R}"
+echo "${CYN}==============================================================${R}"
+
+# 1. Locate USERDATA partition safely via GPT PARTNAME
+USERDATA_DEV=""
+for uev in /sys/block/sd*/sd*/uevent /sys/block/mmcblk*/mmcblk*p*/uevent; do
+    [ -f "$uev" ] || continue
+    if grep -qiE '^PARTNAME=(USERDATA|userdata)$' "$uev"; then
+        devname=$(awk -F= '/^DEVNAME=/{print $2}' "$uev")
+        USERDATA_DEV="/dev/$devname"
+        break
+    fi
+done
+
+if [ -z "$USERDATA_DEV" ] || [ ! -b "$USERDATA_DEV" ]; then
+    echo "${RED}[!] Could not find GPT partition 'USERDATA'!${R}"
+    echo "Block devices currently visible:"
+    ls -la /dev/sd* /dev/mmcblk* 2>/dev/null || true
+    echo ""
+    echo "UFS dmesg:"
+    dmesg | grep -iE 'ufs|scsi|sda' | tail -n 20
+    exit 1
+fi
+
+SIZE_BYTES=$(blockdev --getsize64 "$USERDATA_DEV" 2>/dev/null || echo 0)
+SIZE_GB=$(( SIZE_BYTES / 1024 / 1024 / 1024 ))
+echo "${GRN}[+] Found USERDATA: $USERDATA_DEV (${SIZE_GB} GiB / ${SIZE_BYTES} bytes)${R}"
+
+if [ "$SIZE_GB" -lt 10 ]; then
+    echo "${RED}[!] Safety abort: $USERDATA_DEV is smaller than 10 GiB! Refusing to format.${R}"
+    exit 1
+fi
+
+# 2. Check Internet connectivity
+echo "${CYN}[*] Checking Internet connection (deb.debian.org)...${R}"
+if ! ping -c 1 -W 3 1.1.1.1 >/dev/null 2>&1; then
+    echo "${RED}[!] No Internet! Run 'pcinc' first to connect to Wi-Fi, then re-run 's8-install-userdata'.${R}"
+    exit 1
+fi
+echo "${GRN}[+] Internet OK!${R}"
+
+echo ""
+echo "${YLW}WARNING: This will FORMAT $USERDATA_DEV (${SIZE_GB} GiB) to ext4${R}"
+echo "${YLW}and install Debian 12 + Mesa Panfrost + KDE Plasma (Wayland).${R}"
+echo "${YLW}All previous Android data on USERDATA will be erased.${R}"
+echo ""
+read -rp "Type YES to continue: " confirm
+if [ "$confirm" != "YES" ]; then
+    echo "Aborted."
+    exit 0
+fi
+
+# 3. Format full-capacity ext4
+echo "${CYN}[1/5] Formatting $USERDATA_DEV (${SIZE_GB} GiB) as ext4 (label: DEBIAN_S8)...${R}"
+umount "$USERDATA_DEV" 2>/dev/null || true
+mkfs.ext4 -F -L DEBIAN_S8 "$USERDATA_DEV"
+
+mkdir -p /mnt/userdata
+mount -t ext4 -o noatime "$USERDATA_DEV" /mnt/userdata
+df -h /mnt/userdata
+
+# 4. Clone base Debian rootfs + firmware + pcinc + s8 tools onto USERDATA
+echo "${CYN}[2/5] Copying Debian 12 base + BCM4361 firmware + S8 tools onto USERDATA...${R}"
+mkdir -p /mnt/userdata/{proc,sys,dev,run,tmp,mnt,root,home}
+chmod 1777 /mnt/userdata/tmp
+
+for d in bin sbin lib usr etc var opt; do
+    [ -e "/$d" ] && cp -a "/$d" /mnt/userdata/
+done
+cp -a /etc/resolv.conf /mnt/userdata/etc/resolv.conf 2>/dev/null || true
+mkdir -p /mnt/userdata/var/lib/apt/lists/partial /mnt/userdata/var/cache/apt/archives/partial /mnt/userdata/var/tmp
+chmod 1777 /mnt/userdata/var/tmp
+
+# 5. Chroot & install systemd + Mesa Panfrost + KDE Plasma Desktop (Wayland)
+echo "${CYN}[3/5] Installing Debian 12 systemd + Mesa Panfrost + KDE Plasma Desktop (native ARM64)...${R}"
+echo "      (Downloading ~700-900 MB over Wi-Fi straight onto ${SIZE_GB} GiB UFS)"
+
+mount --bind /dev /mnt/userdata/dev
+mount --bind /dev/pts /mnt/userdata/dev/pts
+mount -t proc proc /mnt/userdata/proc
+mount -t sysfs sysfs /mnt/userdata/sys
+mount -t tmpfs tmpfs /mnt/userdata/run
+
+# Prevent Debian postinst scripts from starting daemons (sddm/dbus/NM) inside chroot
+printf '#!/bin/sh\nexit 101\n' > /mnt/userdata/usr/sbin/policy-rc.d
+chmod 755 /mnt/userdata/usr/sbin/policy-rc.d
+
+chroot /mnt/userdata /bin/bash -euo pipefail -c '
+export DEBIAN_FRONTEND=noninteractive
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+cat > /etc/apt/sources.list <<EOF
+deb http://deb.debian.org/debian bookworm main contrib non-free-firmware
+deb http://deb.debian.org/debian-security bookworm-security main contrib non-free-firmware
+deb http://deb.debian.org/debian bookworm-updates main contrib non-free-firmware
+EOF
+
+apt-get update
+# Ensure full base packages + systemd + networking + Mesa Mali-G71 Panfrost + KDE Plasma Wayland
+apt-get install -y --no-install-recommends \
+    systemd-sysv udev dbus sudo locales nano ca-certificates curl wget \
+    iproute2 iw wpasupplicant network-manager \
+    libgl1-mesa-dri libegl-mesa0 libgles2-mesa mesa-utils kmscube \
+    kde-plasma-desktop plasma-workspace-wayland sddm \
+    qtvirtualkeyboard-plugin maliit-keyboard konsole dolphin plasma-nm \
+    fonts-dejavu-core
+
+# Create normal desktop user s8 (password: s8) with sudo & video/render/input groups
+if ! id -u s8 >/dev/null 2>&1; then
+    useradd -m -s /bin/bash -G sudo,video,render,input,netdev,plugdev s8
+fi
+echo "s8:s8" | chpasswd
+echo "root:root" | chpasswd
+echo "s8 ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/s8
+chmod 440 /etc/sudoers.d/s8
+
+# Configure SDDM Wayland autologin + virtual keyboard
+mkdir -p /etc/sddm.conf.d
+cat > /etc/sddm.conf.d/s8-autologin.conf <<EOF
+[Autologin]
+User=s8
+Session=plasmawayland
+
+[General]
+InputMethod=qtvirtualkeyboard
+EOF
+
+# Configure HiDPI scaling + Mali-G71 Panfrost / simpledrm environment for 1440x2960 display
+cat > /etc/environment <<EOF
+QT_SCALE_FACTOR=2
+QT_AUTO_SCREEN_SCALE_FACTOR=0
+QT_IM_MODULE=qtvirtualkeyboard
+KWIN_DRM_NO_AMS=1
+KWIN_DRM_NO_DIRECT_SCANOUT=1
+EOF
+
+# Move default KDE Plasma panel to TOP edge so it stays completely above cracked bottom OLED stripe
+mkdir -p /home/s8/.config/autostart
+cat > /usr/local/bin/s8-kde-top-panel <<'\''SCRIPT'\''
+#!/bin/bash
+[ -f "$HOME/.config/.s8-panel-moved" ] && exit 0
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if qdbus org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "panels().forEach(function(p){ p.location = '\''top'\''; });" >/dev/null 2>&1; then
+        touch "$HOME/.config/.s8-panel-moved"
+        exit 0
+    fi
+    sleep 2
+done
+SCRIPT
+chmod 755 /usr/local/bin/s8-kde-top-panel
+
+cat > /home/s8/.config/autostart/s8-kde-top-panel.desktop <<EOF
+[Desktop Entry]
+Type=Application
+Name=S8 Top Panel Fix
+Exec=/usr/local/bin/s8-kde-top-panel
+OnlyShowIn=KDE;
+EOF
+
+# Enable Maliit/Qt virtual keyboard in KWin Wayland
+cat > /home/s8/.config/kwinrc <<EOF
+[Wayland]
+InputMethod[$e]=/usr/share/applications/com.github.maliit.keyboard.desktop
+VirtualKeyboardEnabled=true
+EOF
+chown -R s8:s8 /home/s8/.config
+
+# Auto-import saved pcinc Wi-Fi into NetworkManager so KDE Plasma connects automatically!
+if [ -s /etc/pcinc/saved.tsv ]; then
+    IFS=$'\''\t'\'' read -r SSID PSK < /etc/pcinc/saved.tsv || true
+    if [ -n "${SSID:-}" ]; then
+        mkdir -p /etc/NetworkManager/system-connections
+        cat > /etc/NetworkManager/system-connections/s8-wifi.nmconnection <<NMEOF
+[connection]
+id=s8-wifi
+type=wifi
+autoconnect=true
+
+[wifi]
+mode=infrastructure
+ssid=$SSID
+
+[wifi-security]
+key-mgmt=wpa-psk
+psk=$PSK
+
+[ipv4]
+method=auto
+
+[ipv6]
+method=auto
+NMEOF
+        chmod 600 /etc/NetworkManager/system-connections/s8-wifi.nmconnection
+    fi
+fi
+
+systemctl enable sddm.service 2>/dev/null || true
+systemctl enable NetworkManager.service 2>/dev/null || true
+
+# Clean apt cache to keep install tidy
+apt-get clean
+'
+
+echo "${CYN}[4/5] Writing /etc/fstab and boot marker...${R}"
+rm -f /mnt/userdata/usr/sbin/policy-rc.d
+cat > /mnt/userdata/etc/fstab <<EOF
+LABEL=DEBIAN_S8  /       ext4  defaults,noatime  0  1
+tmpfs            /tmp    tmpfs defaults,nosuid   0  0
+EOF
+echo "debian-s8" > /mnt/userdata/etc/hostname
+date > /mnt/userdata/etc/s8-userdata-ready
+
+echo "${CYN}[5/5] Unmounting cleanly...${R}"
+sync
+umount /mnt/userdata/run
+umount /mnt/userdata/sys
+umount /mnt/userdata/proc
+umount /mnt/userdata/dev/pts
+umount /mnt/userdata/dev
+umount /mnt/userdata
+
+echo ""
+echo "${GRN}==============================================================${R}"
+echo "${GRN}  SUCCESS! Full ${SIZE_GB} GiB Debian 12 + KDE Plasma installed!${R}"
+echo "${GRN}  Login: user 's8' / pass 's8' (auto-login to KDE Wayland)${R}"
+echo "${GRN}  Reboot now ('reboot -f') to boot into KDE Plasma!${R}"
+echo "${GRN}  (Hold VOLUME DOWN during boot anytime for Rescue Shell)${R}"
+echo "${GRN}==============================================================${R}"

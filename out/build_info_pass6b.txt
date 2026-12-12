@@ -1,0 +1,2 @@
+930e7d63de7e6ba5f3b2d77a1529a22fe10d23c248053a28547bafac106e0645  /root/build/boot.img
+f4dca0278f6cc426862e8fdbb5f17bcdafdca8e895f1252b88f911323108e837  /root/build/s8-debian-pass6b-ufs-fix.tar

@@ -1,0 +1,2 @@
+151dff791807f03ec4977377ab71793219e103989235930b5feed3fb50eb222a  /root/build/boot.img
+a65848b3201960ede70530171b95f91624410551a8cb6ccd39583fdd6dfd6b0f  /root/build/s8-debian-pass6-userdata-kde.tar

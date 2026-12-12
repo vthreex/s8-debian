@@ -1,0 +1,2 @@
+3f1499784c08a57daa50db112002e26a6389ff0fe807a7b48805db305d869682  /root/build/boot.img
+2b8c7f9eb8e1004fb3482653c7f6cc982d702fcb63b766bfbdee8335c7c6bc96  /root/build/s8-debian-pass4-wifi.tar

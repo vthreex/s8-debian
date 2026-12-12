@@ -1,0 +1,8 @@
+# QEMU VM disk images, logs, and temporary payloads
+vm/
+
+# Large compiled Odin AP tarballs (keep SHA-256 build_info*.txt manifests tracked)
+out/*.tar
+
+# External uniLoader checkout (cloned separately)
+src/uniLoader/

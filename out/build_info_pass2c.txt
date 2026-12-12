@@ -1,0 +1,2 @@
+c0db988e4ca453202ccea82b599134d000471971dd74245c61f7744b47ab5367  /root/build/boot.img
+8c1260100f0a83c66ec2b1eb60e5d2af1df6bf82574cdefb3cc0c0b3dc286dee  /root/build/s8-debian-pass2c-oled-tuner.tar

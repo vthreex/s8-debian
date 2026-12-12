@@ -1,0 +1,2 @@
+cf6ad487d05c6d9089a2639d851d0de7024cbccd3ee25fcb1b5a3573125024b8  /root/build/recovery.img
+403ede622c9447768512a8ec4d19085dea6cb4483818022857c80d5939efedfd  /root/build/s8-debian-pass6f-recovery.tar

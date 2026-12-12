@@ -1,0 +1,2 @@
+b3c7685e35b1bf4f24ede1018ddc12cdb250432dcfee6859d9f67317d00167aa  /root/build/boot.img
+de32615272b37fa6052c909d59116d2483ce22ce166d54aa7c128ea0db1cfe26  /root/build/s8-debian-pass5-gpu.tar

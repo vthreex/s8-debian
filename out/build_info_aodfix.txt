@@ -1,0 +1,2 @@
+d1e5f6a06b7704c775e86481070d41034f6c9fc50034f6ea94592b748e66901d  /root/build/boot.img
+0bf2c59b7375f9f7b473b79c16f7e917b1faf51c5f20847a55e10da902a14f5c  /root/build/s8-debian-pass1-aodfix.tar
