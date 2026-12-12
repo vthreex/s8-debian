@@ -1,0 +1,163 @@
+From e3b133cb945cd1c2cde9a2bff703580bc6749343 Mon Sep 17 00:00:00 2001
+From: s8-debian <s8-debian@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 16:19:15 +0000
+Subject: [PATCH 7/7] arm64: dts: exynos8895: dreamlte PCIe0, G3D and UFS nodes
+
+Add PCIe0 (BCM4361 Wi-Fi), G3D power domain + Mali-G71, and UFS nodes to
+exynos8895.dtsi, and enable them on dreamlte.
+---
+ .../boot/dts/exynos/exynos8895-dreamlte.dts   | 38 +++++++++
+ arch/arm64/boot/dts/exynos/exynos8895.dtsi    | 84 +++++++++++++++++++
+ 2 files changed, 122 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/exynos/exynos8895-dreamlte.dts b/arch/arm64/boot/dts/exynos/exynos8895-dreamlte.dts
+index da02b55..7360a3f 100644
+--- a/arch/arm64/boot/dts/exynos/exynos8895-dreamlte.dts
++++ b/arch/arm64/boot/dts/exynos/exynos8895-dreamlte.dts
+@@ -195,3 +195,41 @@ &usi9 {
+ 
+ 	status = "okay";
+ };
++
++&pinctrl_fsys1 {
++	pcie0_clkreq: pcie0-clkreq-pins {
++		samsung,pins = "gpj1-0";
++		samsung,pin-function = <2>;
++		samsung,pin-pud = <EXYNOS_PIN_PULL_UP>;
++		samsung,pin-drv = <EXYNOS7_PIN_DRV_LV4>;
++	};
++
++	pcie0_perst: pcie0-perst-pins {
++		samsung,pins = "gpj1-2";
++		samsung,pin-function = <EXYNOS_PIN_FUNC_OUTPUT>;
++		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
++		samsung,pin-drv = <EXYNOS7_PIN_DRV_LV4>;
++	};
++};
++
++&pcie0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie0_clkreq &pcie0_perst &cfg_wlanen>;
++	perst-gpios = <&gpj1 2 GPIO_ACTIVE_HIGH>;
++	wlan-en-gpios = <&gpj1 3 GPIO_ACTIVE_HIGH>;
++	status = "okay";
++};
++
++&gpu {
++	mali-supply = <&reg_placeholder>;
++	status = "okay";
++};
++
++&ufs_phy {
++	status = "okay";
++};
++
++&ufs {
++	vcc-supply = <&reg_placeholder>;
++	status = "okay";
++};
+diff --git a/arch/arm64/boot/dts/exynos/exynos8895.dtsi b/arch/arm64/boot/dts/exynos/exynos8895.dtsi
+index a9a6f69..5a3e6a9 100644
+--- a/arch/arm64/boot/dts/exynos/exynos8895.dtsi
++++ b/arch/arm64/boot/dts/exynos/exynos8895.dtsi
+@@ -1445,6 +1445,38 @@ syscon_fsys0: syscon@11020000 {
+ 			clocks = <&cmu_fsys0 CLK_GOUT_FSYS0_SYSREG_FSYS0_PCLK>;
+ 		};
+ 
++		ufs_phy: phy@11124000 {
++			compatible = "samsung,exynos8895-ufs-phy";
++			reg = <0x11124000 0x800>;
++			reg-names = "phy-pma";
++			samsung,pmu-syscon = <&pmu_system_controller 0x724>;
++			#phy-cells = <0>;
++			clocks = <&oscclk>;
++			clock-names = "ref_clk";
++			status = "disabled";
++		};
++
++		ufs: ufs@11120000 {
++			compatible = "samsung,exynos8895-ufs";
++			reg = <0x11120000 0x200>,
++			      <0x11121100 0x200>,
++			      <0x11110000 0x8000>,
++			      <0x11130000 0x100>;
++			reg-names = "hci", "vs_hci", "unipro", "ufsp";
++			interrupts = <GIC_SPI 334 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&cmu_fsys0 CLK_GOUT_FSYS0_UFS_EMBD_I_ACLK>,
++				 <&cmu_fsys0 CLK_GOUT_FSYS0_UFS_EMBD_I_CLK_UNIPRO>;
++			clock-names = "core_clk", "sclk_unipro_main";
++			freq-table-hz = <0 0>, <0 0>;
++			pinctrl-names = "default";
++			pinctrl-0 = <&ufs_rst_n &ufs_refclk_out>;
++			phys = <&ufs_phy>;
++			phy-names = "ufs-phy";
++			samsung,sysreg = <&syscon_fsys0 0x700>;
++			dma-coherent;
++			status = "disabled";
++		};
++
+ 		pinctrl_fsys0: pinctrl@11050000 {
+ 			compatible = "samsung,exynos8895-pinctrl";
+ 			reg = <0x11050000 0x1000>;
+@@ -1463,6 +1495,58 @@ cmu_fsys1: clock-controller@11400000 {
+ 			clock-names = "oscclk", "bus", "pcie", "ufs", "mmc";
+ 		};
+ 
++		pd_g3d: power-domain@13800000 {
++			compatible = "samsung,exynos8895-g3d-pd";
++			reg = <0x13800000 0x8000>;
++			samsung,pmu-syscon = <&pmu_system_controller>;
++			clocks = <&cmu_top CLK_DOUT_CMU_G3D_SWITCH>;
++			#power-domain-cells = <0>;
++		};
++
++		gpu: gpu@13900000 {
++			compatible = "arm,mali-bifrost";
++			reg = <0x13900000 0x5000>;
++			interrupts = <GIC_SPI 60 IRQ_TYPE_LEVEL_HIGH>,
++				     <GIC_SPI 61 IRQ_TYPE_LEVEL_HIGH>,
++				     <GIC_SPI 59 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-names = "job", "mmu", "gpu";
++			clocks = <&cmu_top CLK_DOUT_CMU_G3D_SWITCH>;
++			power-domains = <&pd_g3d>;
++			status = "disabled";
++		};
++
++		pcie0: pcie@116a0000 {
++			compatible = "samsung,exynos8895-pcie";
++			reg = <0x116a0000 0x1000>,
++			      <0x116d0000 0x1000>,
++			      <0x11421044 0x30>,
++			      <0x11700000 0x1000>,
++			      <0x116c0000 0x200>,
++			      <0x11bff000 0x1000>;
++			reg-names = "elbi", "phy", "sysreg", "dbi", "pcs", "config";
++			#address-cells = <3>;
++			#size-cells = <2>;
++			device_type = "pci";
++			bus-range = <0x00 0xff>;
++			ranges = <0xc3000000 0 0x11800000 0x11800000 0 0x300000>,
++				 <0x82000000 0 0x11c00000 0x11b00000 0 0x100000>;
++			interrupts = <GIC_SPI 345 IRQ_TYPE_LEVEL_HIGH>;
++			#interrupt-cells = <1>;
++			interrupt-map-mask = <0 0 0 0>;
++			interrupt-map = <0 0 0 0 &gic GIC_SPI 345 IRQ_TYPE_LEVEL_HIGH>;
++			num-lanes = <1>;
++			samsung,pmu-syscon = <&pmu_system_controller>;
++			clocks = <&cmu_fsys1 CLK_GOUT_FSYS1_PCIE_DBI_ACLK_0>,
++				 <&cmu_fsys1 CLK_GOUT_FSYS1_PCIE_MSTR_ACLK_0>,
++				 <&cmu_fsys1 CLK_GOUT_FSYS1_PCIE_SLV_ACLK_0>,
++				 <&cmu_fsys1 CLK_GOUT_FSYS1_PCIE_PCIE_SUB_CTRL_INST_0_I_DRIVER_APB_CLK>,
++				 <&cmu_fsys1 CLK_GOUT_FSYS1_PCIE_PHY_REF_CLK_IN>,
++				 <&cmu_fsys1 CLK_GOUT_FSYS1_PCIE_IEEE1500_WRAPPER_FOR_PCIE_PHY_LC_X2_INST_0_I_SCL_APB_PCLK>,
++				 <&cmu_fsys1 CLK_GOUT_FSYS1_PCIE_PIPE2_DIGITAL_X2_WRAP_INST_0_I_APB_PCLK_SCL>,
++				 <&cmu_fsys1 CLK_GOUT_FSYS1_TOE_WIFI0_I_CLK>;
++			status = "disabled";
++		};
++
+ 		syscon_fsys1: syscon@11420000 {
+ 			compatible = "samsung,exynos8895-fsys1-sysreg", "syscon";
+ 			reg = <0x11420000 0x2000>;
+-- 
+2.43.0
+

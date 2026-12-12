@@ -1,0 +1,91 @@
+From 9c1f941d6808b4b36e3c1f949bad29046afb4000 Mon Sep 17 00:00:00 2001
+From: s8-debian <s8-debian@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 17:52:05 +0000
+Subject: [PATCH] scsi: ufs: exynos8895: read UPMCRS directly from UniPro
+
+On Exynos 8895 the HCS.UPMCRS field reads back 0 after power-mode and
+hibern8 UIC commands. Follow Samsung's UFS_VER_0004
+UFSHCD_QUIRK_GET_UPMCRS_DIRECT and read the result from the UniPro
+registers (0x78EC PA_PWRMODE, 0x7868/0x7878 hibern8 enter/exit) instead.
+Also skip the Exynos7-only 0x9540 sync_pattern_mask write when
+EXYNOS_UFS_OPT_SKIP_CONFIG_PHY_ATTR is set.
+
+This got the Toshiba 64 GB UFS 2.1 up at HS-G3, 2 lanes. ufshcd.c calls
+into the host driver directly, so it relies on SCSI_UFS_EXYNOS being
+built in. A proper variant op would be cleaner.
+---
+ drivers/ufs/core/ufshcd.c     |  7 +++++++
+ drivers/ufs/host/ufs-exynos.c | 25 ++++++++++++++++++++++++-
+ 2 files changed, 31 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/ufs/core/ufshcd.c b/drivers/ufs/core/ufshcd.c
+index 4339b33c0..f28a88032 100644
+--- a/drivers/ufs/core/ufshcd.c
++++ b/drivers/ufs/core/ufshcd.c
+@@ -4495,6 +4495,8 @@ EXPORT_SYMBOL_GPL(ufshcd_dme_rmw);
+  *
+  * Return: 0 on success, non-zero value on failure.
+  */
++extern u8 exynos8895_ufs_get_upmcrs(struct ufs_hba *hba, struct uic_command *cmd);
++
+ static int ufshcd_uic_pwr_ctrl(struct ufs_hba *hba, struct uic_command *cmd)
+ {
+ 	DECLARE_COMPLETION_ONSTACK(uic_async_done);
+@@ -4541,6 +4543,11 @@ static int ufshcd_uic_pwr_ctrl(struct ufs_hba *hba, struct uic_command *cmd)
+ 
+ check_upmcrs:
+ 	status = ufshcd_get_upmcrs(hba);
++	if (status == PWR_OK) {
++		u8 direct = exynos8895_ufs_get_upmcrs(hba, cmd);
++		if (direct)
++			status = direct;
++	}
+ 	if (status != PWR_LOCAL) {
+ 		dev_err(hba->dev,
+ 			"pwr ctrl cmd 0x%x with (MIBattribute 0x%x, mode 0x%x) failed, host upmcrs:0x%x\n",
+diff --git a/drivers/ufs/host/ufs-exynos.c b/drivers/ufs/host/ufs-exynos.c
+index d2601cf69..ded5b4e48 100644
+--- a/drivers/ufs/host/ufs-exynos.c
++++ b/drivers/ufs/host/ufs-exynos.c
+@@ -930,7 +930,8 @@ static int exynos_ufs_pre_pwr_mode(struct ufs_hba *hba,
+ 		ufs->drv_data->pre_pwr_change(ufs, dev_req_params);
+ 
+ 	if (ufshcd_is_hs_mode(dev_req_params)) {
+-		exynos_ufs_config_sync_pattern_mask(ufs, dev_req_params);
++		if (!(ufs->opts & EXYNOS_UFS_OPT_SKIP_CONFIG_PHY_ATTR))
++			exynos_ufs_config_sync_pattern_mask(ufs, dev_req_params);
+ 
+ 		switch (dev_req_params->hs_rate) {
+ 		case PA_HS_MODE_A:
+@@ -2477,6 +2478,28 @@ static const struct exynos_ufs_drv_data exynos8895_ufs_drvs = {
+ 	.pre_pwr_change		= exynos8895_ufs_pre_pwr_change,
+ };
+ 
++u8 exynos8895_ufs_get_upmcrs(struct ufs_hba *hba, struct uic_command *cmd)
++{
++	struct exynos_ufs *ufs = ufshcd_get_variant(hba);
++	u32 val = 0;
++
++	if (!ufs || !of_device_is_compatible(hba->dev->of_node, "samsung,exynos8895-ufs"))
++		return 0;
++
++	if (cmd->command == UIC_CMD_DME_SET &&
++	    cmd->argument1 == UIC_ARG_MIB(PA_PWRMODE))
++		val = unipro_readl(ufs, 0x78EC);
++	else if (cmd->command == UIC_CMD_DME_HIBER_ENTER)
++		val = unipro_readl(ufs, 0x7868);
++	else if (cmd->command == UIC_CMD_DME_HIBER_EXIT)
++		val = unipro_readl(ufs, 0x7878);
++
++	dev_info(hba->dev, "Exynos8895 UPMCRS direct read (cmd=0x%x) -> 0x%x\n",
++		 cmd->command, val);
++	return val & 0x7;
++}
++EXPORT_SYMBOL_GPL(exynos8895_ufs_get_upmcrs);
++
+ static const struct of_device_id exynos_ufs_of_match[] = {
+ 	{ .compatible = "samsung,exynos8895-ufs",
+ 	  .data	      = &exynos8895_ufs_drvs },
+-- 
+2.43.0
+

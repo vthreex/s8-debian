@@ -1,0 +1,32 @@
+# Extra Debian packages for the initramfs rootfs (on top of mmdebstrap --variant=minbase).
+# One per line, comments allowed.
+
+# base / console (pass 1)
+bash
+coreutils
+util-linux
+procps
+evtest
+fbset
+iproute2
+kmod
+
+# Wi-Fi (pass 4)
+iw
+wpasupplicant
+pciutils
+busybox-static
+iputils-ping
+ca-certificates
+wireless-regdb
+
+# apt on-device (pass 5)
+apt
+gpgv
+debian-archive-keyring
+
+# UFS USERDATA installer (pass 6)
+e2fsprogs
+
+# SSH rescue (pass 6g)
+dropbear-bin

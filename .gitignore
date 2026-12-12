@@ -1,8 +1,8 @@
-# QEMU VM disk images, logs, and temporary payloads
-vm/
+# build.sh work dir (kernel tree, uniLoader checkout, rootfs, downloads)
+build/
 
-# Large compiled Odin AP tarballs (keep SHA-256 build_info*.txt manifests tracked)
-out/*.tar
+# build outputs (Odin AP tarballs + build_info.txt)
+out/
 
-# External uniLoader checkout (cloned separately)
-src/uniLoader/
+# local device secrets (saved Wi-Fi, keys) for build.sh
+secrets/

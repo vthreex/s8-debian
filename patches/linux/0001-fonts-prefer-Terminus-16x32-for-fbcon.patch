@@ -1,0 +1,26 @@
+From b53ccc9400828717f2f1fd5437cf6bd5867f81d2 Mon Sep 17 00:00:00 2001
+From: s8-debian <s8-debian@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 16:19:14 +0000
+Subject: [PATCH 1/7] fonts: prefer Terminus 16x32 for fbcon
+
+Raise .pref of font_ter_16x32 so fbcon picks the 16x32 Terminus font by
+default on the 1440x2960 dreamlte panel.
+---
+ lib/fonts/font_ter16x32.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/lib/fonts/font_ter16x32.c b/lib/fonts/font_ter16x32.c
+index 93616cf..8b9050a 100644
+--- a/lib/fonts/font_ter16x32.c
++++ b/lib/fonts/font_ter16x32.c
+@@ -2069,6 +2069,6 @@ const struct font_desc font_ter_16x32 = {
+ #ifdef __sparc__
+ 	.pref	= 5,
+ #else
+-	.pref	= -1,
++	.pref	= 10,
+ #endif
+ };
+-- 
+2.43.0
+
