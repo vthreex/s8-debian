@@ -35,7 +35,7 @@ index 7360a3f..2d82431 100644
 +	fuelgauge@36 {
 +		compatible = "maxim,max77849-battery";
 +		reg = <0x36>;
-+		shunt-resistor-micro-ohms = <5000>;
++		shunt-resistor-micro-ohms = <10000>;
 +	};
 +};
 

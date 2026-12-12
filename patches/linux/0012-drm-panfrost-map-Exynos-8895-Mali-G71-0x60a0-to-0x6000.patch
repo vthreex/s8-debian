@@ -1,0 +1,40 @@
+From 9846eda8a1f093ff1bf4d9bbd8a20745c88c3a7c Mon Sep 17 00:00:00 2001
+From: s8-debian <s8-debian@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 20:33:05 +0100
+Subject: [PATCH] drm/panfrost: expose Exynos 8895 Mali-G71 (0x60a0) as 0x6000
+ to userspace
+
+Stock Debian 12 Mesa 22.3 Panfrost checks panfrost_model_list[] by exact
+gpu_id match and only lists standard ARM Mali-G71 (0x6000), rejecting
+Samsung Exynos 8895's 0x60a0 variant and silently falling back to
+llvmpipe. Mapping 0x60a0 to 0x6000 in DRM_PANFROST_PARAM_GPU_PROD_ID
+unlocks native 20-core Mali-G71 Panfrost hardware acceleration for
+Xorg glamor, KWin OpenGL ES, Wayland, and kmscube.
+---
+ drivers/gpu/drm/panfrost/panfrost_drv.c | 10 +++++++++-
+ 1 file changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/panfrost/panfrost_drv.c b/drivers/gpu/drm/panfrost/panfrost_drv.c
+index eeda113..342745e 100644
+--- a/drivers/gpu/drm/panfrost/panfrost_drv.c
++++ b/drivers/gpu/drm/panfrost/panfrost_drv.c
+@@ -73,7 +73,15 @@ static int panfrost_ioctl_get_param(struct drm_device *ddev, void *data, struct
+ 		break
+ 
+ 	switch (param->param) {
+-		PANFROST_FEATURE(GPU_PROD_ID, id);
++	case DRM_PANFROST_PARAM_GPU_PROD_ID:
++		/*
++		 * Exynos 8895 Mali-G71 MP20 reports Samsung variant ID 0x60a0;
++		 * expose standard Bifrost v6 Mali-G71 ID 0x6000 so stock Mesa
++		 * Panfrost matches its G71 model table cleanly.
++		 */
++		param->value = (pfdev->features.id == 0x60a0) ?
++			       0x6000 : pfdev->features.id;
++		break;
+ 		PANFROST_FEATURE(GPU_REVISION, revision);
+ 		PANFROST_FEATURE(SHADER_PRESENT, shader_present);
+ 		PANFROST_FEATURE(TILER_PRESENT, tiler_present);
+-- 
+2.56.1.windows.1
+
