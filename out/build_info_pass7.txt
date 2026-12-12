@@ -1,0 +1,2 @@
+3b6ef2d16998deb15a2cccfbdcd7273e38f4ff7207aff0e4bfd5d4d2f6c827e7  /root/build/recovery.img
+db2c1fcdd4330fbcc964a5f7443edaef987381aede6a9b068ea9f011678cef51  /root/build/s8-debian-pass7-ufs-recovery.tar
