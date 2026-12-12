@@ -1,0 +1,88 @@
+#!/bin/bash
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export HOME=/root
+export TERM=linux
+export USER=root
+
+/usr/local/sbin/s8-early-mount
+/sbin/ldconfig 2>/dev/null || true
+hostname -F /etc/hostname 2>/dev/null || true
+ip link set lo up 2>/dev/null || true
+
+# Silence noisy kernel printks
+dmesg -n 1 2>/dev/null || true
+
+if [ -c /dev/tty1 ]; then
+    exec </dev/tty1 >/dev/tty1 2>&1
+elif [ -c /dev/tty0 ]; then
+    exec </dev/tty0 >/dev/tty0 2>&1
+fi
+
+# Wait up to 3s for UFS USERDATA partition to register
+USERDATA_DEV=""
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    for uev in /sys/block/sd*/sd*/uevent /sys/block/mmcblk*/mmcblk*p*/uevent; do
+        [ -f "$uev" ] || continue
+        if grep -qiE '^PARTNAME=(USERDATA|userdata)$' "$uev"; then
+            devname=$(awk -F= '/^DEVNAME=/{print $2}' "$uev")
+            if [ -b "/dev/$devname" ]; then
+                USERDATA_DEV="/dev/$devname"
+                break 2
+            fi
+        fi
+    done
+    sleep 0.2
+done
+
+RESCUE=0
+if /usr/local/sbin/s8-vol-down 2>/dev/null; then
+    RESCUE=1
+fi
+
+# Auto-boot persistent 56GB Debian 12 + KDE Plasma from USERDATA when installed (unless Vol-Down held)
+if [ -n "$USERDATA_DEV" ] && [ "$RESCUE" -eq 0 ]; then
+    mkdir -p /mnt/userdata
+    if mount -t ext4 -o noatime "$USERDATA_DEV" /mnt/userdata 2>/dev/null; then
+        if [ -f /mnt/userdata/etc/s8-userdata-ready ] && [ -x /mnt/userdata/sbin/init ]; then
+            echo "[s8-init] Booting persistent Debian 12 + KDE Plasma from $USERDATA_DEV..."
+            mount --move /dev /mnt/userdata/dev 2>/dev/null || true
+            mount --move /proc /mnt/userdata/proc 2>/dev/null || true
+            mount --move /sys /mnt/userdata/sys 2>/dev/null || true
+            exec /sbin/switch_root /mnt/userdata /sbin/init
+        fi
+        umount /mnt/userdata 2>/dev/null || true
+    fi
+fi
+
+# Interactive Initramfs / Rescue Shell (with s8-osk)
+printf '\033[9;0]\033[14;0]\033[2J\033[3;43r\033[3;1H'
+stty rows 41 cols 90 2>/dev/null || true
+
+/usr/local/bin/s8-osk >/tmp/osk.log 2>&1 &
+sleep 1
+
+/usr/bin/neofetch 2>/dev/null || true
+if [ "$RESCUE" -eq 1 ]; then
+    echo "[RESCUE] Volume Down held - booted into initramfs rescue shell."
+fi
+if [ -n "$USERDATA_DEV" ]; then
+    U_SZ=$(blockdev --getsize64 "$USERDATA_DEV" 2>/dev/null || echo 0)
+    U_GB=$(( U_SZ / 1024 / 1024 / 1024 ))
+    echo "[+] UFS USERDATA ready: $USERDATA_DEV (${U_GB} GiB)"
+else
+    echo "[!] UFS USERDATA not detected yet (check: dmesg | grep -iE 'ufs|scsi')"
+fi
+echo "Controls: VOL+/VOL- or BL+/BL- = OLED BL | BIXBY = AOD reset | POS = TOP/FULL"
+echo "Wi-Fi: pcinc  |  GPU: s8-gpu-info  |  Install 56GB KDE Plasma: s8-install-userdata"
+echo ""
+
+export PS1='root@debian-s8:\w# '
+
+while true; do
+    if command -v setsid >/dev/null 2>&1 && [ -c /dev/tty1 ]; then
+        setsid -c /bin/bash -i </dev/tty1 >/dev/tty1 2>&1
+    else
+        /bin/bash -i
+    fi
+    sleep 1
+done
