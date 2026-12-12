@@ -39,13 +39,23 @@ if [ "$SIZE_GB" -lt 10 ]; then
     exit 1
 fi
 
-# 2. Check Internet connectivity
+# 2. Check Internet connectivity & sync system clock (no RTC driver yet)
 echo "${CYN}[*] Checking Internet connection (deb.debian.org)...${R}"
 if ! ping -c 1 -W 3 1.1.1.1 >/dev/null 2>&1; then
     echo "${RED}[!] No Internet! Run 'pcinc' first to connect to Wi-Fi, then re-run 's8-install-userdata'.${R}"
     exit 1
 fi
 echo "${GRN}[+] Internet OK!${R}"
+HTTP_DATE=$(wget -qSO- --spider http://deb.debian.org 2>&1 | sed -n 's/^  Date: //p' | head -n1 || true)
+if [ -n "$HTTP_DATE" ]; then
+    date -u -s "$HTTP_DATE" >/dev/null 2>&1 || true
+    echo "${GRN}[+] Synced system clock: $(date -u)${R}"
+fi
+
+# Ensure busybox mount/umount/chroot applets are available
+for c in mount umount chroot; do
+    command -v "$c" >/dev/null 2>&1 || ln -sf /bin/busybox "/bin/$c"
+done
 
 echo ""
 echo "${YLW}WARNING: This will FORMAT $USERDATA_DEV (${SIZE_GB} GiB) to ext4${R}"
@@ -104,13 +114,14 @@ deb http://deb.debian.org/debian bookworm-updates main contrib non-free-firmware
 EOF
 
 apt-get update
-# Ensure full base packages + systemd + networking + Mesa Mali-G71 Panfrost + KDE Plasma Wayland
+# Ensure full base packages + systemd + networking + Mesa Mali-G71 Panfrost + KDE Plasma (X11)
 apt-get install -y --no-install-recommends \
-    systemd-sysv udev dbus sudo locales nano ca-certificates curl wget \
-    iproute2 iw wpasupplicant network-manager \
+    systemd-sysv udev dbus sudo locales nano ca-certificates curl wget openssh-server \
+    iproute2 iw wpasupplicant network-manager mount util-linux \
     libgl1-mesa-dri libegl-mesa0 libgles2-mesa mesa-utils kmscube \
     kde-plasma-desktop plasma-workspace-wayland sddm \
-    qtvirtualkeyboard-plugin maliit-keyboard konsole dolphin plasma-nm \
+    onboard at-spi2-core libglib2.0-bin konsole dolphin plasma-nm \
+    qml-module-org-kde-kirigami2 qml-module-qtquick-controls2 qml-module-qtquick-layouts \
     fonts-dejavu-core
 
 # Create normal desktop user s8 (password: s8) with sudo & video/render/input groups
@@ -122,34 +133,46 @@ echo "root:root" | chpasswd
 echo "s8 ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/s8
 chmod 440 /etc/sudoers.d/s8
 
-# Configure SDDM Wayland autologin + virtual keyboard
+mkdir -p /etc/ssh/sshd_config.d
+printf "PermitRootLogin yes\n" > /etc/ssh/sshd_config.d/s8.conf
+
+# Configure fast X11 modesetting (ShadowFB, no software glamor overhead on simpledrm)
+mkdir -p /etc/X11/xorg.conf.d
+cat > /etc/X11/xorg.conf.d/20-s8-display.conf <<EOF
+Section "Device"
+    Identifier "S8Display"
+    Driver "modesetting"
+    Option "AccelMethod" "none"
+    Option "ShadowFB" "true"
+EndSection
+EOF
+
+# Configure SDDM X11 autologin (smooth responsive desktop vs 1 FPS llvmpipe Wayland)
 mkdir -p /etc/sddm.conf.d
 cat > /etc/sddm.conf.d/s8-autologin.conf <<EOF
 [Autologin]
 User=s8
-Session=plasmawayland
-
-[General]
-InputMethod=qtvirtualkeyboard
+Session=plasma
 EOF
 
-# Configure HiDPI scaling + Mali-G71 Panfrost / simpledrm environment for 1440x2960 display
+# Configure HiDPI scaling + accessibility for Onboard OSK (avoid qtvirtualkeyboard X11 crash)
 cat > /etc/environment <<EOF
 QT_SCALE_FACTOR=2
 QT_AUTO_SCREEN_SCALE_FACTOR=0
-QT_IM_MODULE=qtvirtualkeyboard
+QT_ACCESSIBILITY=1
 KWIN_DRM_NO_AMS=1
 KWIN_DRM_NO_DIRECT_SCANOUT=1
 EOF
 
-# Move default KDE Plasma panel to TOP edge so it stays completely above cracked bottom OLED stripe
+# Move default KDE Plasma panel to LEFT edge, centered (clear of curved corners & cracked bottom OLED)
 mkdir -p /home/s8/.config/autostart
 cat > /usr/local/bin/s8-kde-top-panel <<'\''SCRIPT'\''
 #!/bin/bash
-[ -f "$HOME/.config/.s8-panel-moved" ] && exit 0
+[ -f "$HOME/.config/.s8-side" ] && exit 0
+JS="panels().forEach(function(p){ p.location = '\''left'\''; p.alignment = '\''center'\''; p.length = 1200; p.height = 80; });"
 for _ in 1 2 3 4 5 6 7 8 9 10; do
-    if qdbus org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "panels().forEach(function(p){ p.location = '\''top'\''; });" >/dev/null 2>&1; then
-        touch "$HOME/.config/.s8-panel-moved"
+    if qdbus org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$JS" >/dev/null 2>&1; then
+        touch "$HOME/.config/.s8-side"
         exit 0
     fi
     sleep 2
@@ -160,16 +183,16 @@ chmod 755 /usr/local/bin/s8-kde-top-panel
 cat > /home/s8/.config/autostart/s8-kde-top-panel.desktop <<EOF
 [Desktop Entry]
 Type=Application
-Name=S8 Top Panel Fix
+Name=S8 Side Panel Fix
 Exec=/usr/local/bin/s8-kde-top-panel
 OnlyShowIn=KDE;
 EOF
 
-# Enable Maliit/Qt virtual keyboard in KWin Wayland
+# Disable KWin software compositing for snappy X11 UI
 cat > /home/s8/.config/kwinrc <<EOF
-[Wayland]
-InputMethod[$e]=/usr/share/applications/com.github.maliit.keyboard.desktop
-VirtualKeyboardEnabled=true
+[Compositing]
+Enabled=false
+OpenGLIsUnsafe=true
 EOF
 chown -R s8:s8 /home/s8/.config
 
@@ -204,6 +227,7 @@ fi
 
 systemctl enable sddm.service 2>/dev/null || true
 systemctl enable NetworkManager.service 2>/dev/null || true
+systemctl enable ssh.service 2>/dev/null || true
 
 # Clean apt cache to keep install tidy
 apt-get clean

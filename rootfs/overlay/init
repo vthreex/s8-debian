@@ -46,7 +46,7 @@ fi
 if [ -n "$USERDATA_DEV" ] && [ "$RESCUE" -eq 0 ]; then
     mkdir -p /mnt/userdata
     if mount -t ext4 -o noatime "$USERDATA_DEV" /mnt/userdata 2>/dev/null; then
-        if [ -f /mnt/userdata/etc/s8-userdata-ready ] && [ -x /mnt/userdata/sbin/init ]; then
+        if [ -f /mnt/userdata/etc/s8-userdata-ready ] && { [ -x /mnt/userdata/sbin/init ] || [ -L /mnt/userdata/sbin/init ]; }; then
             echo "[s8-init] Booting persistent Debian 12 + KDE Plasma from $USERDATA_DEV..."
             umount /dev/pts 2>/dev/null || true
             mount --move /dev /mnt/userdata/dev 2>/dev/null || true
