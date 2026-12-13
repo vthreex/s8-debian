@@ -1,22 +1,30 @@
-From 0f0f900507073d319e15b39f888b6e09fe57a923 Mon Sep 17 00:00:00 2001
+From d62417eb0f94724e88bf34881de0e87ced3c6871 Mon Sep 17 00:00:00 2001
 From: s8-debian <s8-debian@users.noreply.github.com>
-Date: Sun, 13 Dec 2026 14:22:28 +0100
-Subject: [PATCH] arm64: dts: exynos8895: dreamlte: x8r8g8b8 fb, panel size,
- charger & CPU capacity
+Date: Sun, 13 Dec 2026 15:19:58 +0100
+Subject: [PATCH] arm64: dts: exynos8895: dreamlte: fast x8r8g8b8 memremap fb,
+ panel size, charger & CPU capacity
 
-1. Switch simple-framebuffer from a8r8g8b8 to x8r8g8b8 so simpledrm takes the fast drm_fb_memcpy() path instead of pixel-by-pixel drm_fb_xrgb8888_to_argb8888() conversion on every frame (fixes 22 FPS compositor cap).
-2. Attach s8_panel (62x128 mm) to simple-framebuffer so simpledrm reports the real 5.8 inch OLED dimensions instead of 381x783 mm (fixes Squeekboard/Phosh sizing).
+1. Switch simple-framebuffer to memory-region = <&cont_splash_mem> and format = x8r8g8b8 so simpledrm uses devm_memremap(MEMREMAP_WC) + ARM64 assembly memcpy() instead of slow ioremap_wc + pixel-by-pixel drm_fb_xrgb8888_to_argb8888() conversion.
+2. Attach s8_panel (62x128 mm) so simpledrm/Phosh/Squeekboard get real physical dimensions.
 3. Add MAX77865 charger node at 0x69 on hsi2c_32 linked to fuelgauge@36.
-4. Set capacity-dmips-mhz on Cortex-A53 (350) vs Mongoose-M2 (1024) so the Linux scheduler prefers the 3x faster big cores for foreground UI work.
+4. Set capacity-dmips-mhz on Cortex-A53 (350) vs Mongoose-M2 (1024) so the Linux scheduler prefers the 3x faster big cores for UI/apps.
 ---
- .../boot/dts/exynos/exynos8895-dreamlte.dts   | 23 ++++++++++++++++++-
- 1 file changed, 22 insertions(+), 1 deletion(-)
+ .../boot/dts/exynos/exynos8895-dreamlte.dts   | 27 ++++++++++++++++---
+ 1 file changed, 24 insertions(+), 3 deletions(-)
 
 diff --git a/arch/arm64/boot/dts/exynos/exynos8895-dreamlte.dts b/arch/arm64/boot/dts/exynos/exynos8895-dreamlte.dts
-index ef647a0..3d36839 100644
+index ef647a0..71b74b3 100644
 --- a/arch/arm64/boot/dts/exynos/exynos8895-dreamlte.dts
 +++ b/arch/arm64/boot/dts/exynos/exynos8895-dreamlte.dts
-@@ -32,10 +32,16 @@
+@@ -26,16 +26,22 @@
+ 		#size-cells = <1>;
+ 		ranges;
+ 
+-		framebuffer: framebuffer@cc000000 {
++		framebuffer: framebuffer {
+ 			compatible = "simple-framebuffer";
+-			reg = <0 0xcc000000 (1440 * 2960 * 4)>;
++			memory-region = <&cont_splash_mem>;
  			width = <1440>;
  			height = <2960>;
  			stride = <(1440 * 4)>;

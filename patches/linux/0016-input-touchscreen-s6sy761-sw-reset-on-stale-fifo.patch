@@ -1,0 +1,49 @@
+From 833347305d4be32850bb5b9bb83fac21fddbb902 Mon Sep 17 00:00:00 2001
+From: s8-debian <s8-debian@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 15:19:59 +0100
+Subject: [PATCH] Input: s6sy761 - clear event stack and sw-reset when FIFO has
+ stale events
+
+On boards with fixed placeholder touch regulators (such as Samsung Galaxy S8 / dreamlte), warm reboots do not power-cycle the S6SY761 controller, leaving stale touch events ahead of BOOT_COMPLETE in the FIFO and causing probe to fail with -ENODEV. Clear the event stack, issue SW_RESET (0x12), wait 200ms, and re-read BOOT_COMPLETE before failing.
+---
+ drivers/input/touchscreen/s6sy761.c | 17 ++++++++++++++++-
+ 1 file changed, 16 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/input/touchscreen/s6sy761.c b/drivers/input/touchscreen/s6sy761.c
+index 899c179..0166e51 100644
+--- a/drivers/input/touchscreen/s6sy761.c
++++ b/drivers/input/touchscreen/s6sy761.c
+@@ -18,6 +18,7 @@
+ /* commands */
+ #define S6SY761_SENSE_ON		0x10
+ #define S6SY761_SENSE_OFF		0x11
++#define S6SY761_SW_RESET		0x12
+ #define S6SY761_TOUCH_FUNCTION		0x30 /* R/W for get/set */
+ #define S6SY761_FIRMWARE_INTEGRITY	0x21
+ #define S6SY761_PANEL_INFO		0x23
+@@ -314,7 +315,21 @@ static int s6sy761_power_on(struct s6sy761_data *sdata)
+ 	if ((event != S6SY761_EVENT_INFO &&
+ 	     event != S6SY761_EVENT_VENDOR_INFO) ||
+ 	    buffer[1] != S6SY761_INFO_BOOT_COMPLETE) {
+-		return -ENODEV;
++		/* Warm reboot without regulator power-cycle leaves stale FIFO events */
++		i2c_smbus_write_byte(sdata->client, S6SY761_CLEAR_EVENT_STACK);
++		i2c_smbus_write_byte(sdata->client, S6SY761_SW_RESET);
++		msleep(200);
++		ret = i2c_smbus_read_i2c_block_data(sdata->client,
++						    S6SY761_READ_ONE_EVENT,
++						    S6SY761_EVENT_SIZE,
++						    buffer);
++		if (ret < 0)
++			return ret;
++		event = (buffer[0] >> 2) & 0xf;
++		if ((event != S6SY761_EVENT_INFO &&
++		     event != S6SY761_EVENT_VENDOR_INFO) ||
++		    buffer[1] != S6SY761_INFO_BOOT_COMPLETE)
++			return -ENODEV;
+ 	}
+ 
+ 	ret = i2c_smbus_read_byte_data(sdata->client, S6SY761_BOOT_STATUS);
+-- 
+2.56.1.windows.1
+
