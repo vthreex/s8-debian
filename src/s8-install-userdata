@@ -123,7 +123,7 @@ apt-get install -y --no-install-recommends \
     onboard at-spi2-core gir1.2-atspi-2.0 dconf-gsettings-backend libglib2.0-bin \
     konsole dolphin plasma-nm x11-utils x11-xserver-utils \
     qml-module-org-kde-kirigami2 qml-module-qtquick-controls2 qml-module-qtquick-layouts \
-    fonts-dejavu-core
+    fonts-dejavu-core fonts-noto-color-emoji
 
 # Create normal desktop user s8 (password: s8) with sudo & video/render/input groups
 if ! id -u s8 >/dev/null 2>&1; then
@@ -180,6 +180,41 @@ EOF
 cat > /etc/udev/rules.d/99-s8-ufs-no-hibern8.rules <<EOF
 ACTION=="add", SUBSYSTEM=="platform", KERNEL=="11120000.ufs", ATTR{rpm_lvl}="0", ATTR{power/control}="on"
 EOF
+
+# VM & UFS tuning + 2GB LZ4 ZRAM swap (auto-enabled when kernel has CONFIG_ZRAM)
+cat > /etc/sysctl.d/99-s8-perf.conf <<EOF
+vm.dirty_ratio = 10
+vm.dirty_background_ratio = 5
+vm.vfs_cache_pressure = 50
+vm.swappiness = 100
+EOF
+
+cat > /usr/local/sbin/s8-zram <<'\''ZEOF'\''
+#!/bin/sh
+[ -e /sys/block/zram0 ] || exit 0
+swapoff /dev/zram0 2>/dev/null || true
+echo 1 > /sys/block/zram0/reset 2>/dev/null || true
+echo lz4 > /sys/block/zram0/comp_algorithm 2>/dev/null || true
+echo 2147483648 > /sys/block/zram0/disksize
+mkswap /dev/zram0 >/dev/null
+swapon -p 100 /dev/zram0
+ZEOF
+chmod 755 /usr/local/sbin/s8-zram
+
+cat > /etc/systemd/system/s8-zram.service <<EOF
+[Unit]
+Description=Samsung Galaxy S8 2GB LZ4 ZRAM Swap
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/s8-zram
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl enable s8-zram.service 2>/dev/null || true
 
 # Ensure Samsung S6SY761 touchscreen always binds even if stale I2C events exist in FIFO
 cat > /usr/local/sbin/s8-touch-bind <<'\''TSEOF'\''
