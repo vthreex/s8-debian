@@ -1,0 +1,38 @@
+From 47859238b6be7518e72e0114df5a075df58d950c Mon Sep 17 00:00:00 2001
+From: s8-debian <s8-debian@users.noreply.github.com>
+Date: Sun, 13 Dec 2026 13:43:56 +0100
+Subject: [PATCH] power: supply: max17042: fallback status from current when no
+ supply linked
+
+When power_supply_am_i_supplied() returns an error, derive Charging/Discharging from MAX17042_Current if current sensing is enabled instead of returning POWER_SUPPLY_STATUS_UNKNOWN.
+---
+ drivers/power/supply/max17042_battery.c | 13 ++++++++++++-
+ 1 file changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/power/supply/max17042_battery.c b/drivers/power/supply/max17042_battery.c
+index 505a68c..5169146 100644
+--- a/drivers/power/supply/max17042_battery.c
++++ b/drivers/power/supply/max17042_battery.c
+@@ -150,7 +150,18 @@ static int max17042_get_status(struct max17042_chip *chip, int *status)
+ 
+ 	ret = power_supply_am_i_supplied(chip->battery);
+ 	if (ret < 0) {
+-		*status = POWER_SUPPLY_STATUS_UNKNOWN;
++		if (!chip->enable_current_sense) {
++			*status = POWER_SUPPLY_STATUS_UNKNOWN;
++			return 0;
++		}
++		ret = regmap_read(chip->regmap, MAX17042_Current, &data);
++		if (ret < 0)
++			return ret;
++		current_now = sign_extend32(data, 15);
++		if (current_now > 0)
++			*status = POWER_SUPPLY_STATUS_CHARGING;
++		else
++			*status = POWER_SUPPLY_STATUS_DISCHARGING;
+ 		return 0;
+ 	}
+ 	if (ret == 0) {
+-- 
+2.56.1.windows.1
+
