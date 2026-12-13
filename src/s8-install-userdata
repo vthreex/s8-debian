@@ -181,6 +181,42 @@ cat > /etc/udev/rules.d/99-s8-ufs-no-hibern8.rules <<EOF
 ACTION=="add", SUBSYSTEM=="platform", KERNEL=="11120000.ufs", ATTR{rpm_lvl}="0", ATTR{power/control}="on"
 EOF
 
+# Ensure Samsung S6SY761 touchscreen always binds even if stale I2C events exist in FIFO
+cat > /usr/local/sbin/s8-touch-bind <<'\''TSEOF'\''
+#!/bin/bash
+set -euo pipefail
+[ -e /sys/bus/i2c/devices/0-0048/driver ] && exit 0
+python3 - <<'\''PY'\''
+import fcntl, os, time
+fd = os.open("/dev/i2c-0", os.O_RDWR)
+fcntl.ioctl(fd, 0x0706, 0x48)
+try:
+    os.write(fd, bytes([0x62]))
+except OSError:
+    pass
+time.sleep(0.02)
+os.write(fd, bytes([0x12]))
+os.close(fd)
+time.sleep(0.25)
+PY
+echo 0-0048 > /sys/bus/i2c/drivers/s6sy761/bind
+TSEOF
+chmod 755 /usr/local/sbin/s8-touch-bind
+
+cat > /etc/systemd/system/s8-touch-bind.service <<EOF
+[Unit]
+Description=Samsung S6SY761 Touchscreen SW-Reset and Bind
+Before=sddm.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/s8-touch-bind
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl enable s8-touch-bind.service 2>/dev/null || true
+
 # Touch-friendly cursor + big Breeze titlebar buttons
 mkdir -p /home/s8/.config/autostart
 cat > /home/s8/.Xresources <<EOF
