@@ -93,9 +93,21 @@ wmclass=plasmashell
 wmclasscomplete=false
 wmclassmatch=1
 
+[3]
+Description=S8OnboardAboveTaskbar
+above=true
+aboverule=2
+position=20,$(( USABLE_H - 668 ))
+positionrule=2
+size=1400,640
+sizerule=2
+wmclass=onboard
+wmclasscomplete=false
+wmclassmatch=1
+
 [General]
-count=2
-rules=1,2
+count=3
+rules=1,2,3
 EOF
 
 cat > "$AUTOSTART" <<EOF

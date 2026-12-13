@@ -172,10 +172,13 @@ KWIN_DRM_NO_AMS=1
 KWIN_DRM_NO_DIRECT_SCANOUT=1
 EOF
 
-# Keep G3D power domain active under X11/Panfrost to avoid AXI runtime-PM lockups
+# Keep G3D & UFS runtime PM active to prevent Exynos 8895 AXI/HIBERN8 deadlocks
 mkdir -p /etc/udev/rules.d
 cat > /etc/udev/rules.d/99-s8-gpu-no-autosuspend.rules <<EOF
 ACTION=="add", SUBSYSTEM=="platform", KERNEL=="13900000.gpu", ATTR{power/control}="on"
+EOF
+cat > /etc/udev/rules.d/99-s8-ufs-no-hibern8.rules <<EOF
+ACTION=="add", SUBSYSTEM=="platform", KERNEL=="11120000.ufs", ATTR{rpm_lvl}="0", ATTR{power/control}="on"
 EOF
 
 # Touch-friendly cursor + big Breeze titlebar buttons
