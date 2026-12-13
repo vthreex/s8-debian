@@ -1,22 +1,27 @@
-From 6901f4f3fa363ffd8ec42904fc857b197a512cdd Mon Sep 17 00:00:00 2001
+From 0f0f900507073d319e15b39f888b6e09fe57a923 Mon Sep 17 00:00:00 2001
 From: s8-debian <s8-debian@users.noreply.github.com>
-Date: Sun, 13 Dec 2026 13:42:48 +0100
-Subject: [PATCH] arm64: dts: exynos8895: dreamlte: panel dimensions and
- MAX77865 charger
+Date: Sun, 13 Dec 2026 14:22:28 +0100
+Subject: [PATCH] arm64: dts: exynos8895: dreamlte: x8r8g8b8 fb, panel size,
+ charger & CPU capacity
 
-Attach a panel node (62x128 mm, matching the Galaxy S8 5.8 inch OLED) to simple-framebuffer so simpledrm reports the real physical screen size instead of a 96-DPI 381x783 mm monitor (fixes Squeekboard/Phosh sizing), and add the MAX77865 charger node at 0x69 on hsi2c_32 linked to fuelgauge@36.
+1. Switch simple-framebuffer from a8r8g8b8 to x8r8g8b8 so simpledrm takes the fast drm_fb_memcpy() path instead of pixel-by-pixel drm_fb_xrgb8888_to_argb8888() conversion on every frame (fixes 22 FPS compositor cap).
+2. Attach s8_panel (62x128 mm) to simple-framebuffer so simpledrm reports the real 5.8 inch OLED dimensions instead of 381x783 mm (fixes Squeekboard/Phosh sizing).
+3. Add MAX77865 charger node at 0x69 on hsi2c_32 linked to fuelgauge@36.
+4. Set capacity-dmips-mhz on Cortex-A53 (350) vs Mongoose-M2 (1024) so the Linux scheduler prefers the 3x faster big cores for foreground UI work.
 ---
- arch/arm64/boot/dts/exynos/exynos8895-dreamlte.dts | 12 ++++++++++++
- 1 file changed, 12 insertions(+)
+ .../boot/dts/exynos/exynos8895-dreamlte.dts   | 23 ++++++++++++++++++-
+ 1 file changed, 22 insertions(+), 1 deletion(-)
 
 diff --git a/arch/arm64/boot/dts/exynos/exynos8895-dreamlte.dts b/arch/arm64/boot/dts/exynos/exynos8895-dreamlte.dts
-index ef647a0..85cc4e6 100644
+index ef647a0..3d36839 100644
 --- a/arch/arm64/boot/dts/exynos/exynos8895-dreamlte.dts
 +++ b/arch/arm64/boot/dts/exynos/exynos8895-dreamlte.dts
-@@ -33,9 +33,15 @@
+@@ -32,10 +32,16 @@
+ 			width = <1440>;
  			height = <2960>;
  			stride = <(1440 * 4)>;
- 			format = "a8r8g8b8";
+-			format = "a8r8g8b8";
++			format = "x8r8g8b8";
 +			panel = <&s8_panel>;
  		};
  	};
@@ -29,7 +34,7 @@ index ef647a0..85cc4e6 100644
  	memory@80000000 {
  		device_type = "memory";
  		reg = <0x0 0x80000000 0x3c800000>,
-@@ -246,5 +252,11 @@
+@@ -246,5 +252,20 @@
  		compatible = "maxim,max77849-battery";
  		reg = <0x36>;
  		shunt-resistor-micro-ohms = <10000>;
@@ -41,6 +46,15 @@ index ef647a0..85cc4e6 100644
 +		reg = <0x69>;
  	};
  };
++
++&cpu0 { capacity-dmips-mhz = <350>; };
++&cpu1 { capacity-dmips-mhz = <350>; };
++&cpu2 { capacity-dmips-mhz = <350>; };
++&cpu3 { capacity-dmips-mhz = <350>; };
++&cpu4 { capacity-dmips-mhz = <1024>; };
++&cpu5 { capacity-dmips-mhz = <1024>; };
++&cpu6 { capacity-dmips-mhz = <1024>; };
++&cpu7 { capacity-dmips-mhz = <1024>; };
 -- 
 2.56.1.windows.1
 
